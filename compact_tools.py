@@ -279,8 +279,11 @@ def get_personal_baseline(days: int = 30) -> dict[str, Any]:
     """Calculate personal baselines for major daily Oura metrics over the requested window."""
     end = date.today(); start = end - timedelta(days=max(1, min(days, 365)) - 1)
     result: dict[str, Any] = {"window_days": days, "start_date": start.isoformat(), "end_date": end.isoformat(), "metrics": {}}
+    fetched: dict[str, list[dict[str, Any]]] = {}  # several metrics come from the same collection
     for name, (collection, key) in _TREND_METRICS.items():
-        rows = _fetch_collection(collection, start.isoformat(), end.isoformat(), max_records=1000).get("data", [])
+        if collection not in fetched:
+            fetched[collection] = _fetch_collection(collection, start.isoformat(), end.isoformat(), max_records=1000).get("data", [])
+        rows = fetched[collection]
         vals = _nums(rows, *key.split('.'))
         if vals:
             lo, hi = _iqr(vals)
@@ -397,8 +400,9 @@ def correlate_oura_metrics(metric_a: str = "sleep_score", metric_b: str = "readi
     if metric_a not in _TREND_METRICS or metric_b not in _TREND_METRICS:
         raise ValueError("Unsupported metric")
     end = date.today(); start = end - timedelta(days=max(7, min(days, 365)) - 1)
-    ra = _fetch_collection(_TREND_METRICS[metric_a][0], start.isoformat(), end.isoformat(), max_records=3000).get("data", [])
-    rb = _fetch_collection(_TREND_METRICS[metric_b][0], start.isoformat(), end.isoformat(), max_records=3000).get("data", [])
+    collection_a, collection_b = _TREND_METRICS[metric_a][0], _TREND_METRICS[metric_b][0]
+    ra = _fetch_collection(collection_a, start.isoformat(), end.isoformat(), max_records=3000).get("data", [])
+    rb = ra if collection_b == collection_a else _fetch_collection(collection_b, start.isoformat(), end.isoformat(), max_records=3000).get("data", [])
 
     def keyed(rows, key):
         out = {}
